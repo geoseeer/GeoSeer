@@ -92,6 +92,8 @@ curl -X POST https://geoseeer.com/api/v1/analyze \
 
 ### Python SDK
 
+[![PyPI version](https://img.shields.io/pypi/v/geoseeer)](https://pypi.org/project/geoseeer/)
+
 Install `geoseeer` on Python 3.11 or later and set `GEOSEER_API_KEY` to your GeoSeer API key.
 
 ```bash
@@ -123,6 +125,9 @@ See the [CLI guide](https://github.com/geoseeer/GeoSeer/blob/main/API.md#command
 ---
 
 ## Local MCP server
+
+[![MCPServers.org listing](https://img.shields.io/badge/MCPServers.org-listed-2563eb)](https://mcpservers.org/servers/geoseeer/geoseer)
+[![Official MCP Registry listing](https://img.shields.io/badge/Official_MCP_Registry-listed-2563eb)](https://registry.modelcontextprotocol.io/?q=io.github.geoseeer%2Fgeoseer)
 
 Install the optional MCP extra (Python 3.11+):
 
@@ -156,8 +161,7 @@ Tool discovery works without a key. Set `GEOSEER_API_KEY` before calling
 See the [MCP setup guide](https://github.com/geoseeer/GeoSeer/blob/main/API.md#local-mcp-server) for input limits and result handling.
 
 The [registry manifest](server.json) describes the package's stdio launch
-configuration. An authorized maintainer can publish it after publishing the
-package to PyPI.
+configuration.
 
 ## Pricing
 
