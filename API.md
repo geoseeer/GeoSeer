@@ -13,10 +13,10 @@ store and keep it out of browser code.
   HTTP `200` means the application answered and its database check passed.
   HTTP `503` means the database check failed or was unavailable. This check
   does not run an analysis or probe downstream analysis providers.
-- `GET /api/v1/queue` requires `X-API-Key` and returns a snapshot for the
-  responding application worker. It does not start an analysis, reserve a
-  slot, or consume credits. Missing or invalid keys return `401`. If key
-  validation is unavailable, the endpoint returns `503`.
+- `GET /api/v1/queue` requires `X-API-Key` and returns a queue snapshot.
+  It does not start an analysis, reserve a slot, or consume credits. Missing or
+  invalid keys return `401`. If key validation is unavailable, the endpoint
+  returns `503`.
 
 ```json
 {
@@ -32,8 +32,11 @@ store and keep it out of browser code.
 The queue status is `accepting`, `full`, `draining`, or `uninitialized`.
 An uninitialized worker returns just `scope` and `status`. Queue counts
 cover waiting jobs. Different workers can report different values, and the
-next analysis request may reach a different worker. All four queue states
-return HTTP `200`. Analyze still makes its own admission decision.
+next analysis request may reach a different worker when `scope` is `worker`.
+With the durable queue, `scope` is `global`, counts apply to the shared
+queue, and `max_concurrent_jobs` is the configured concurrency per analysis
+worker process. The shared queue returns `accepting` or `full`. All queue
+states return HTTP `200`. Analyze still makes its own admission decision.
 
 ## Request limits and supported formats
 
@@ -50,19 +53,30 @@ return HTTP `200`. Analyze still makes its own admission decision.
 | Images | `jpg`, `jpeg`, `png`, `webp`, `heic`, `heif` | `image/jpeg`, `image/jpg`, `image/png`, `image/webp`, `image/heic`, `image/heif` |
 | Videos | `mp4`, `mov`, `avi`, `mkv`, `webm` | `video/mp4`, `video/quicktime`, `video/x-msvideo`, `video/x-matroska`, `video/webm` |
 
-## Analysis modes and access
+## Analysis modes, credits, and access
 
-| Mode | Input | Plan access |
-| --- | --- | --- |
-| `fast` (default) | Media | Free and paid API plans |
-| `agent` | Media | Paid API plans |
-| `event` | Event description | Paid API plans |
+For credit-metered accounts, web and API analyses share one unified credit balance.
+Each successful analysis charges a fixed credit cost based on mode (including GPS-assisted results).
+Submitting one image, multiple images, or a video counts as one analysis.
+
+| Mode | Input | Cost per successful analysis | Access |
+| --- | --- | --- | --- |
+| `fast` (default) | Media | 2 credits | All accounts (enhanced Fast with Premium access) |
+| `event` | Event description | 3 credits | Premium access |
+| `agent` | Media | 5 credits | Premium access |
+
+Premium access is permanently unlocked by any completed paid purchase (a Starter
+or Pro subscription, an Explorer pack, or a credit top-up). Promotional code
+credits add to your spendable balance but do not unlock Premium access on their
+own. Credits are spent in order: monthly allowance, then promotional credits,
+then purchased credits.
 
 Standard per-user daily limits use a rolling 24-hour window. The default limit
 is 100 calls, Starter is 500, and Pro and Enterprise are 2,000. Marketplace
 subscribers use the default daily limit. Direct API keys are also limited to one
 request per second and 10 requests per minute. Repeated invalid inputs can
-trigger a temporary block.
+trigger a temporary block. Dedicated enterprise keys use the negotiated limits
+described in [Enterprise white-label integration](#enterprise-white-label-integration).
 
 ## Request formats
 
@@ -86,6 +100,8 @@ supply no files.
 Use `url` for one URL or `urls` for an array of URLs pointing to media. The
 aliases `image_url` and `image_urls` remain accepted. Use `user_context` for
 optional clues, subject to the same 500-character limit.
+Send a JSON object with URL strings for single values and arrays of nonempty
+URL strings for plural values. Invalid input returns `400 invalid_field_value`.
 
 ```json
 {
@@ -110,8 +126,8 @@ fields, with no file parts.
 }
 ```
 
-The legacy `return_debug` request flag is accepted. The public response is
-described below.
+The legacy `return_debug` request flag is accepted and ignored.
+Remote media URLs must resolve to public HTTP or HTTPS servers and return a supported media Content-Type.
 
 ## Synchronous response
 
@@ -135,7 +151,8 @@ With `stream=false`, a successful analysis returns HTTP `200` and JSON.
 ```
 
 Each location uses decimal degrees. `processing_time` is a duration string.
-`API_Requests_remaining` is an integer, the string `"unlimited"`, or `null`
+`API_Requests_remaining` reports your remaining spendable credit balance as an
+integer, the string `"unlimited"` (for dedicated enterprise keys), or `null`
 when a balance is unavailable. Marketplace synchronous responses omit this field.
 Some results include `early_exit: true` and an `exit_reason` such as
 `"gps_metadata"`.
@@ -143,7 +160,7 @@ Some results include `early_exit: true` and an `exit_reason` such as
 The default synchronous wait deadline is 330 seconds after the analysis is
 accepted. Allow additional time for upload or URL retrieval. If your connection
 times out or drops, the server may still be processing the request. Repeating
-the POST can start another analysis and consume another credit.
+the POST can start another analysis and consume additional credits.
 
 ### Confidence interpretation
 
@@ -208,20 +225,39 @@ their own response body.
 | --- | --- |
 | `400` | `missing_required_field` or `invalid_field_value` for bad input, including unsupported media formats and oversized URL downloads. `event_invalid_input` denotes an invalid event. A failed analysis generally uses `invalid_request`. |
 | `401` | `missing_credentials` or `invalid_credentials` for missing or invalid API keys. |
-| `402` | `insufficient_api_credits` signals an exhausted allowance. `error.details` may include credit totals. |
-| `403` | `free_plan_fast_mode_only` denotes a mode the free plan cannot use. |
+| `402` | `insufficient_api_credits` signals insufficient credits for the requested mode. `error.details` includes `analysis_mode`, `required_credits`, and `available_credits`. |
+| `403` | `free_plan_fast_mode_only` denotes a mode (`agent` or `event`) that requires Premium access. |
 | `413` | An oversized HTTP request can be rejected with this status. A body-parser failure caught inside Analyze may instead return `500`. |
 | `429` | `rate_limited` denotes a request limit or full analysis queue. Request-limit responses include `Retry-After` in seconds and `error.details.retry_after_seconds`. Queue-full responses may omit these. |
 | `500` | `internal_server_error` for an unexpected request or processing error. |
 | `503` | `service_unavailable` when analysis state is temporarily unavailable. |
 | `504` | `service_unavailable` when a synchronous analysis times out. |
 
-An accepted direct API analysis holds a credit until the outcome is known. A
-successful analysis charges the hold. Failed or cancelled work releases the
-hold through the normal credit lifecycle. Agent image rejection or a completed
-search without a usable location is a failed analysis (`400` for synchronous
-calls, `error` for external SSE). Those outcomes do not consume a successful
-analysis credit. Marketplace billing is handled by the marketplace.
+Example `402` response when an account has fewer credits than the requested mode requires:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "insufficient_api_credits",
+    "message": "Insufficient credits.",
+    "details": {
+      "analysis_mode": "agent",
+      "required_credits": 5,
+      "available_credits": 4
+    }
+  }
+}
+```
+
+An accepted direct API analysis atomically reserves the mode's credit cost
+(`2` for `fast`, `3` for `event`, `5` for `agent`) until the outcome is known.
+A successful analysis settles the hold once (including GPS-assisted results).
+Failed, rejected, timed-out, or cancelled work releases the hold back to its
+original credit bucket. Agent image rejection or a completed search without a
+usable location is a failed analysis (`400` for synchronous calls, `error` for
+external SSE) and does not consume credits. Marketplace billing is handled by
+the marketplace.
 
 ## Processing storage and sharing
 
@@ -235,7 +271,7 @@ does not publish a share.
 
 ## Python SDK
 
-The published [`geoseeer` package](https://pypi.org/project/geoseeer/) supports Python 3.11 and later. The verified release is **0.3.0**. Install it with `python -m pip install geoseeer==0.3.0`, or run `python -m pip install .` from the repository to try its current source.
+The [`geoseeer` package](https://pypi.org/project/geoseeer/) supports Python 3.11 and later. Install or upgrade it with `python -m pip install --upgrade geoseeer`, or run `python -m pip install .` from the repository to install its current source.
 
 Set `GEOSEER_API_KEY` or pass `api_key` to `GeoSeer`. Use `base_url` or `GEOSEER_BASE_URL` to target a compatible API with a different base URL, including its `/api/v1` path.
 
@@ -248,7 +284,7 @@ result = client.analyze(urls="https://example.com/photo.jpg")
 result = client.analyze(event_text="Final held at Lusail Stadium in Qatar")
 ```
 
-`files` and `urls` accept a single item or up to three items. Media calls default to Fast mode and accept optional `context`. Event mode and Agent mode require a paid plan. `analyze()` returns the API's JSON object as a dictionary.
+`files` and `urls` accept a single item or up to three items. Media calls default to Fast mode and accept optional `context`. Event mode and Agent mode require Premium access. `analyze()` returns the API's JSON object as a dictionary. The existing `API_Requests_remaining` field reports the remaining spendable shared credit balance.
 
 ```python
 with client.stream(files="photo.jpg") as events:
@@ -259,7 +295,7 @@ with client.stream(files="photo.jpg") as events:
             print(event.get("message", event.get("error", event["type"])))
 ```
 
-HTTP errors raise `geoseeer.APIError` with `status_code`, `code`, `details`, and `retry_after` where available. Invalid responses and streams that end without a terminal event raise `geoseeer.GeoSeerError`. Network errors propagate from `requests`. Both methods send a single analysis request without automatic retries.
+HTTP errors raise `geoseeer.APIError` with `status_code`, `code`, `details`, and `retry_after` where available. For HTTP 402, inspect `details` for `analysis_mode`, `required_credits`, and `available_credits`. Invalid responses and streams that end without a terminal event raise `geoseeer.GeoSeerError`. Network errors propagate from `requests`. Both methods send a single analysis request without automatic retries.
 
 ## Command line
 
@@ -273,7 +309,7 @@ geoseeer analyze --url https://example.com/photo.jpg --stream
 geoseeer analyze --event-text "Final held at Lusail Stadium in Qatar"
 ```
 
-Choose one input type per command. Repeat `--file` or `--url` up to three times to send multiple clues in one request. Media analysis defaults to Fast mode and accepts `--mode agent` and optional `--context`. `--event-text` selects Event mode and includes any context in the description itself. Agent and Event modes require a paid plan.
+Choose one input type per command. Repeat `--file` or `--url` up to three times to send multiple clues in one request. Media analysis defaults to Fast mode and accepts `--mode agent` and optional `--context`. `--event-text` selects Event mode and includes any context in the description itself. Agent and Event modes require Premium access.
 
 The CLI writes the JSON result to standard output. With `--stream`, it writes one JSON object per line as events arrive, including the terminal event. Diagnostics go to standard error. Exit status `0` indicates success, `1` indicates a request, file, or stream failure, `2` indicates invalid usage or a missing API key, and `130` indicates an interrupt.
 
@@ -282,7 +318,7 @@ The CLI writes the JSON result to standard output. With `--stream`, it writes on
 The optional MCP adapter is included in `geoseeer` 0.3.0 and later and requires Python 3.11+. Install it in the environment used by your MCP host:
 
 ```bash
-python -m pip install 'geoseeer[mcp]==0.3.0'
+python -m pip install --upgrade 'geoseeer[mcp]'
 ```
 
 Configure your host's local **stdio** server with these values:
@@ -306,7 +342,7 @@ The `geolocate_media` tool accepts exactly one `file` path or direct HTTP(S) med
 
 Replace the example URL with reachable media. A local `file` must be readable by the MCP process, use a supported media suffix, and be smaller than 10 MiB to leave room for multipart overhead. The API's total request and URL-download limits still apply.
 
-MCP supports **Fast mode only**, with one image or video per call. Use the SDK, CLI, or HTTP API for multiple image clues, Agent mode, or Event text. The adapter sends the media or URL and context to `https://geoseeer.com/api/v1`; it does not use `GEOSEER_BASE_URL`. Successful analysis consumes API allowance. A timeout or lost connection may leave an analysis running, so repeating a call can start another analysis.
+MCP supports **Fast mode only**, with one image or video per call. Use the SDK, CLI, or HTTP API for multiple image clues, Agent mode, or Event text. The adapter sends the media or URL and context to `https://geoseeer.com/api/v1`; it does not use `GEOSEER_BASE_URL`. A successful Fast analysis consumes 2 credits from the shared balance for credit-metered accounts. A timeout or lost connection may leave an analysis running, so repeating a call can start another analysis.
 
 The result contains a short summary and structured location candidates. Confidence ranks candidates; it is not a calibrated probability. The repository's [MCP section](https://github.com/geoseeer/GeoSeer#local-mcp-server) also covers Inspector discovery. Installation through PyPI and local stdio configuration do not require a registry listing.
 
@@ -322,7 +358,7 @@ For automated releases, add a GitHub Actions Trusted Publisher in the PyPI proje
 | Workflow name | `publish.yml` |
 | Environment name | `pypi` |
 
-To publish a new version, update `pyproject.toml` and push a matching tag prefixed with `v`. The workflow builds the wheel and source distribution, checks both, tests the SDK, CLI, and MCP adapter against the installed wheel, and publishes through Trusted Publishing.
+To publish a new version, update `pyproject.toml` and the matching package and server versions in `server.json`, then push a matching tag prefixed with `v`. The workflow builds the wheel and source distribution, checks both, tests the SDK, CLI, and MCP adapter against the installed wheel, and publishes through Trusted Publishing. Publish the updated MCP registry manifest after the package is available on PyPI.
 
 ## Executable examples
 
@@ -350,5 +386,19 @@ python3 examples/external_api/analyze.py --event 'Final held at Lusail Stadium i
 node examples/external_api/analyze.mjs 'https://example.com/photo.jpg'
 ```
 
-Replace the example URL with a reachable file. Event-mode calls require a paid
-API plan.
+Replace the example URL with a reachable file. Event-mode and Agent-mode calls
+require Premium access.
+
+## Enterprise white-label integration
+
+Enterprise integrations use a dedicated, operator-issued API key in the same
+`X-API-Key` header and use the same analysis endpoints, modes and response
+formats. There is no monthly credit quota or reset; successful responses return
+`"API_Requests_remaining": "unlimited"` and usage is still measured.
+
+Each customer has negotiated limits for requests per rolling minute, waiting
+jobs, and concurrently processing jobs across all of their enterprise keys.
+These replace the standard external per-second, per-minute and daily analysis
+limits; invalid-input protections and global service capacity remain in effect.
+A full queue or exceeded rate returns HTTP 429. The shared queue status endpoint
+continues to report global capacity, not a customer's private queue occupancy.

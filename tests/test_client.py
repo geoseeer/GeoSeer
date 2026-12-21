@@ -99,6 +99,30 @@ class GeoSeerTests(unittest.TestCase):
         self.assertEqual(exc.exception.retry_after, "3")
         self.send.assert_called_once()
 
+    def test_insufficient_credits_preserves_mode_cost_and_balance(self):
+        details = {"analysis_mode": "agent", "required_credits": 5, "available_credits": 4}
+        self.send.return_value = response(json.dumps({
+            "success": False,
+            "error": {
+                "code": "insufficient_api_credits", "message": "Insufficient credits.",
+                "details": details,
+            },
+        }).encode(), status=402)
+        with self.assertRaisesRegex(APIError, "Insufficient credits") as exc:
+            self.client.analyze(urls="https://example.com/photo.jpg", mode="agent")
+        self.assertEqual(exc.exception.status_code, 402)
+        self.assertEqual(exc.exception.code, "insufficient_api_credits")
+        self.assertEqual(exc.exception.details, details)
+        self.send.assert_called_once()
+
+    def test_success_preserves_shared_credit_balance(self):
+        for balance in ({"API_Requests_remaining": 0}, {"API_Requests_remaining": "unlimited"},
+                        {"API_Requests_remaining": None}, {}):
+            with self.subTest(balance=balance):
+                result = {"status": "success", "locations": [], **balance}
+                self.send.return_value = response(json.dumps(result).encode())
+                self.assertEqual(self.client.analyze(urls="https://example.com/photo.jpg"), result)
+
     def test_stream_handles_keepalives_and_multiline_events(self):
         first_data_line = b'data: {"type":"progress",\r'
         # Put the first data line's CR and LF in separate read chunks.

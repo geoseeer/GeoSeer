@@ -19,7 +19,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     analyze = commands.add_parser(
         "analyze",
         help="Analyze media or an event description.",
-        description="Analyze media or an event description. Set GEOSEER_API_KEY before running.",
+        description="Analyze media or an event description. Set GEOSEER_API_KEY before running. "
+                    "Credit costs apply to credit-metered accounts.",
     )
     inputs = analyze.add_mutually_exclusive_group(required=True)
     inputs.add_argument(
@@ -30,8 +31,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--url", dest="urls", metavar="URL", action="append",
         help="Direct media URL. Repeat up to three times.",
     )
-    inputs.add_argument("--event-text", metavar="DESCRIPTION", help="Text description for Event mode.")
-    analyze.add_argument("--mode", choices=("fast", "agent"), help="Media analysis mode (default: fast).")
+    inputs.add_argument("--event-text", metavar="DESCRIPTION", help="Event mode (3 credits, Premium access required).")
+    analyze.add_argument("--mode", choices=("fast", "agent"),
+                         help="Media analysis mode: Fast (default, 2 credits) or Agent (5 credits, Premium access required).")
     analyze.add_argument("--context", help="Optional context for media analysis.")
     analyze.add_argument("--stream", action="store_true", help="Print each streamed event as one line of JSON.")
     commands.add_parser("mcp", help="Run the local MCP server over stdio.")

@@ -18,7 +18,11 @@ class GeoSeerError(Exception):
 
 
 class APIError(GeoSeerError):
-    """An unsuccessful HTTP response from GeoSeer."""
+    """An unsuccessful HTTP response from GeoSeer.
+
+    HTTP 402 details include the requested analysis mode, required credits,
+    and available shared credits when provided by the API.
+    """
 
     def __init__(self, response: requests.Response) -> None:
         self.status_code = response.status_code
@@ -61,7 +65,13 @@ class GeoSeer:
         mode: MediaMode | None = None,
         context: str | None = None,
     ) -> dict[str, Any]:
-        """Return the JSON result for exactly one kind of input."""
+        """Return the JSON result for exactly one kind of input.
+
+        Successful Fast, Agent, and Event analyses cost 2, 5, and 3 shared
+        credits, respectively, for credit-metered accounts. Agent and Event
+        require Premium access. API_Requests_remaining reports the remaining
+        spendable credit balance when present.
+        """
         with self._post(files, urls, event_text, mode, context, stream=False) as response:
             try:
                 result = response.json()
@@ -81,7 +91,10 @@ class GeoSeer:
         mode: MediaMode | None = None,
         context: str | None = None,
     ) -> Iterator[Iterator[dict[str, Any]]]:
-        """Open a stream of decoded events. Use the result in a with block."""
+        """Open a stream of decoded events. Use the result in a with block.
+
+        Successful streamed analyses use the same mode costs as analyze().
+        """
         with self._post(files, urls, event_text, mode, context, stream=True) as response:
             content_type = response.headers.get("Content-Type", "").partition(";")[0]
             if content_type.strip().lower() != "text/event-stream":

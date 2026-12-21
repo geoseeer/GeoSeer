@@ -47,11 +47,11 @@ Shared system components include:
 
 ## Performance Benchmarks
 
-Updated **November 16, 2026**. Accuracy uses IM2GPS3k, and costs use entry monthly consumer plans with fixed search allowances, falling back to entry prepaid credits when no such plan exists. See the [full results, sources, and methodology](https://geoseeer.com/benchmarks).
+Comparison snapshot **November 16, 2026**. Accuracy uses IM2GPS3k. GeoSeer's cost averages all three modes at the additional-credit rate. Competitor costs use entry monthly consumer plans with fixed search allowances, falling back to entry prepaid credits when no such plan exists. See the [full results, sources, and methodology](https://geoseeer.com/benchmarks).
 
-| Provider | IM2GPS3k accuracy @ 1 km | Latency | Reference paid cost / search |
+| Provider | IM2GPS3k accuracy @ 1 km | Latency | Reference paid cost / analysis |
 |----------|-------------------------|---------|----------------------------------|
-| **GeoSeer** | [**67%**](https://geoseeer.com/benchmarks#accuracy), Agent | **10s**, Fast · GeoSeer API p50 | [**$0.19**](https://geoseeer.com/#pricing), Starter $19/month / 100 web searches |
+| **GeoSeer** | [**67%**](https://geoseeer.com/benchmarks#accuracy), Agent | **10s**, Fast · GeoSeer API p50 | [**$0.33**](https://geoseeer.com/#pricing), average of Fast, Agent and Event at $0.10 per extra credit |
 | GeoAxis | — No published IM2GPS3k result | 35s, Global Search Low · GeoAxis API | [$0.90](https://geoaxis.ai/pricing), prepaid credits, minimum $10 purchase |
 | Oceanir | [22.52%](https://oceanir.ai/geoestimation), Manta Geo-Estimation | — API not tested | [$1.00](https://oceanir.ai/pricing), Starter $10/month / 10 Orca Max detailed analyses |
 | Picarta | [44.8%](https://picarta.ai/picarta-v2), V2.1 | 12s, standard image search · Picarta API | [$0.60](https://picarta.ai/pricing), $59.90/month / 100 searches, rounded |
@@ -61,7 +61,7 @@ Updated **November 16, 2026**. Accuracy uses IM2GPS3k, and costs use entry month
 >
 > Latency: GeoSeer tested its own, GeoAxis's, and Picarta's APIs. The p50 values retain the October 14, 2026 test snapshot and selected modes. GeoInfer's displayed 1s represents its advertised sub-second inference, rather than a GeoSeer-measured API p50. Oceanir's API has not been timed. GeoAxis now [advertises](https://geoaxis.ai/) approximately 5s for Instant and 20s for Low; these are separate provider-reported production timings.
 >
-> Cost: Apply the same rule to all providers: use the entry monthly consumer plan with a fixed search allowance; otherwise use the entry prepaid pack or published credit rate. Divide price by included complete searches, assuming full utilization before allowance or credit expiry. GeoSeer's denominator is its 100 web searches; its separate API allowance is not added. [GeoAxis](https://geoaxis.ai/pricing) and [GeoInfer](https://geoinfer.com/en/pricing) advertise unlimited consumer subscriptions, whose effective per-search costs depend on actual usage, so the table uses their prepaid rates. GeoInfer [uses one credit per global prediction](https://docs.geoinfer.com/faq). Higher tiers and larger packs are separate: [Oceanir Pro](https://oceanir.ai/pricing) includes 300 detailed analyses for $29/month (about $0.10 each at full utilization). Free allowances, trials, promotions, annual billing, and negotiated enterprise rates are excluded. Commercial API pricing can differ from these consumer search references.
+> Cost: GeoSeer's additional credits cost $0.10 each. Fast costs $0.20, Agent $0.50, and Event (text-only) $0.30 per analysis, producing an equally weighted average of $0.33. For competitors, use the entry monthly consumer plan with a fixed search allowance or the entry prepaid pack or published credit rate when no such plan exists. Divide price by included complete searches, assuming full utilization before allowance or credit expiry. [GeoAxis](https://geoaxis.ai/pricing) and [GeoInfer](https://geoinfer.com/en/pricing) advertise unlimited consumer subscriptions, whose effective per-search costs depend on actual usage, so the table uses their prepaid rates. GeoInfer [uses one credit per global prediction](https://docs.geoinfer.com/faq). Higher tiers and larger packs are separate: [Oceanir Pro](https://oceanir.ai/pricing) includes 300 detailed analyses for $29/month (about $0.10 each at full utilization). Free allowances, trials, promotions, annual billing, and negotiated enterprise rates are excluded. Commercial API pricing can differ from these consumer search references.
 
 Providers were selected for their popularity, strong geolocation accuracy, and public availability at the comparison date. Access-restricted services such as [GeoSpy (now Raven)](https://graylark.com/raven/faq) and broader enterprise platforms such as [Palantir Foundry](https://www.palantir.com/platforms/foundry/) fall outside this product comparison. Individual model access is identified in the methodology.
 
@@ -132,7 +132,7 @@ See the [CLI guide](https://github.com/geoseeer/GeoSeer/blob/main/API.md#command
 Install the optional MCP extra (Python 3.11+):
 
 ```sh
-python -m pip install 'geoseeer[mcp]>=0.3.0'
+python -m pip install --upgrade 'geoseeer[mcp]'
 ```
 
 Set `GEOSEER_API_KEY` in the environment inherited by your MCP host. Configure
@@ -144,8 +144,8 @@ settings for the API key.
 
 `geolocate_media` accepts exactly one `file` path or direct media `url`, plus
 optional `context`. It sends the media or URL and context to GeoSeer in Fast mode.
-A successful call consumes API allowance. The tool returns a short summary
-and structured location candidates. Confidence ranks candidates and should
+A successful Fast analysis consumes 2 shared credits for credit-metered accounts.
+The tool returns a short summary and structured location candidates. Confidence ranks candidates and should
 not be read as a probability.
 
 Use a Node.js version supported by [MCP Inspector](https://github.com/modelcontextprotocol/inspector)
@@ -167,12 +167,13 @@ configuration.
 
 | Plan | Price | Includes |
 |------|-------|----------|
-| **Free** | $0 forever | Fast Mode access, 1 search/day on web, 10 total API calls |
-| **Starter** | $19/month; or $9/month billed annually | All analysis modes, 100 searches/mo, 100 API calls/mo, priority processing |
-| **Pro** | $69/month; or $29/month billed annually | Everything in Starter, unlimited web searches, 1,000 API calls/mo, white-label API access |
+| **Free** | $0 forever | Fast Mode access, 10 total credits, API, Python SDK, and MCP access |
+| **Explorer** | $4 one-time | 50 total credits, access to all analysis modes, Maps & Search grounding in Fast Mode, available once per account |
+| **Starter** | $19/month or $14/month billed annually ($168/year) | Everything in Explorer pack, 300 credits per month, 24/7 email support, priority processing |
+| **Pro** | $69/month or $42/month billed annually ($504/year) | Everything in Starter plan, 1,200 credits per month, commercial-use license, white-label API access |
 | **Enterprise** | Custom | Custom limits, white-label API access, self-host support — [enterprise.geoseeer.com](https://enterprise.geoseeer.com) |
 
-> Eligible paid plans can purchase additional web-search or API credits from the dashboard at $0.20 per credit, sold in packs of five.
+> Credits are shared across the web and API. Fast, Agent and Event use 2, 5 and 3 credits per successful analysis, respectively. Additional credits are available from the dashboard at $1 per 10 credits. A credit purchase or paid subscription unlocks premium modes.
 
 ---
 

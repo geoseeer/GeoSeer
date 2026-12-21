@@ -21,7 +21,7 @@ LOCATION_FIELDS = ("latitude", "longitude", "confidence", "address", "reasoning"
 API_ERROR_MESSAGES = {
     400: "GeoSeer rejected the input or could not find a location.",
     401: "GeoSeer rejected the API key.",
-    402: "The account has insufficient API credits.",
+    402: "The account has insufficient credits.",
     403: "The API key does not have access to this analysis.",
     413: "The server rejected the upload size.",
     429: "GeoSeer is rate limiting requests.",
@@ -57,7 +57,8 @@ def geolocate_media(
 
     Give exactly one local file or direct media URL. Use media the user has
     authorized for upload. Local media, URLs, and optional context are sent
-    to GeoSeer. A successful analysis consumes the user's API allowance.
+    to GeoSeer. A successful Fast analysis consumes 2 shared credits for
+    credit-metered accounts.
     Confidence ranks candidate locations and is not a probability.
     """
     if (file is None) == (url is None):

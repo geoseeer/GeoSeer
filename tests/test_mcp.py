@@ -77,7 +77,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual([tool.name for tool in listed.tools], ["geolocate_media"])
                         tool = listed.tools[0]
                         self.assertEqual(set(tool.input_schema["properties"]), {"file", "url", "context"})
-                        self.assertIn("consumes", tool.description)
+                        self.assertIn("consumes 2 shared credits", tool.description)
                         reply = await session.call_tool(tool.name, arguments)
                 log.seek(0)
                 self.assertNotIn("gsk_", log.read())
@@ -106,7 +106,7 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(reply.is_error)
         self.assertIn("GEOSEER_API_KEY", reply.content[0].text)
 
-    async def test_rejected_key_and_exhausted_allowance(self):
+    async def test_rejected_key_and_insufficient_credits(self):
         for key, message in [("gsk_rejected", "rejected"), ("gsk_exhausted", "insufficient")]:
             with self.subTest(key=key):
                 reply = await self.call({"url": "https://example.test/clue.jpg"}, key=key)
