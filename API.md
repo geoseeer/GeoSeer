@@ -358,7 +358,7 @@ For automated releases, add a GitHub Actions Trusted Publisher in the PyPI proje
 | Workflow name | `publish.yml` |
 | Environment name | `pypi` |
 
-To publish a new version, update `pyproject.toml` and the matching package and server versions in `server.json`, then push a matching tag prefixed with `v`. The workflow builds the wheel and source distribution, checks both, tests the SDK, CLI, and MCP adapter against the installed wheel, and publishes through Trusted Publishing. Publish the updated MCP registry manifest after the package is available on PyPI.
+To publish a new version, update `pyproject.toml` and the matching package and server versions in `server.json`, then push a matching tag prefixed with `v`. The Python package workflow builds the wheel and source distribution, checks both, tests the SDK, CLI, and MCP adapter against the installed wheel, and publishes through Trusted Publishing. After a successful package release, the MCP registry workflow publishes the matching manifest using GitHub OIDC authentication. To retry MCP publishing for an already published package, run the MCP registry workflow manually with the release tag.
 
 ## Executable examples
 
